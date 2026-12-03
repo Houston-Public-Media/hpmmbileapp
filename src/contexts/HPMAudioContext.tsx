@@ -441,10 +441,7 @@ export const HPMAudioProvider: React.FC<HPMAudioProviderProps> = ({
 	 */
 	const setSleep = useCallback(async (ahead: number): Promise<void> => {
 		try {
-			const now = Date.now();
-
-			await hpmAudioService.setSleepTimer(
-				now + ahead);
+			await hpmAudioService.setSleepTimer(ahead);
 		} catch (err) {
 			console.error(' Error setting sleep timer:',err);
 		}
@@ -455,7 +452,7 @@ export const HPMAudioProvider: React.FC<HPMAudioProviderProps> = ({
 			try {
 				return await hpmAudioService.getSleepTimer();
 			} catch (err) {
-				console.error('Error getting sleep timer:');
+				console.error('Error getting sleep timer:', err);
 				return {
 					timer: 0,
 					state: SleepState.None,

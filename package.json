@@ -31,6 +31,7 @@
     "@react-navigation/drawer": "^7.5.3",
     "@react-navigation/native": "^7.1.14",
     "@react-navigation/stack": "^7.4.2",
+    "@rntp/player": "^5.13.0",
     "expo": "^58.0.0",
     "expo-asset": "^58.0.0",
     "expo-build-properties": "~58.0.12",
@@ -52,11 +53,10 @@
     "react-native-render-html": "^6.1.0",
     "react-native-safe-area-context": "^5.10.1",
     "react-native-screens": "^4.27.0",
-    "react-native-track-player": "^4.1.2",
     "react-native-version": "^4.0.0",
     "react-native-video": "^6.19.3",
     "react-native-web": "^0.21.4",
-    "react-native-webview": "^14.0.1",
+    "react-native-webview": "^17.1.0",
     "react-native-youtube-iframe": "^2.4.1"
   },
   "devDependencies": {

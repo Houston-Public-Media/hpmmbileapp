@@ -3,7 +3,7 @@ import {View, TouchableOpacity, StyleSheet} from 'react-native';
 import MaterialIcons from "@react-native-vector-icons/material-icons";
 import Slider from '@react-native-community/slider';
 import { useHPMAudio } from '../contexts/HPMAudioContext';
-import { State } from 'react-native-track-player';
+import { PlaybackState } from '@rntp/player';
 
 interface AudioPlayerProps {
 	src: string;
@@ -17,11 +17,13 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ src, title, subtitle, thumbna
 	const [currentTime, setCurrentTime] = useState(0);
 
 	// Generate unique ID for this audio player
+	// eslint-disable-next-line react-hooks/refs
 	const audioId = useRef(`html_audio_${Date.now()}_${Math.random()}`).current;
 
 	// Use universal audio context
 	const {
 		state,
+		isPlaying,
 		position,
 		duration: trackDuration,
 		playPodcast,
@@ -38,6 +40,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ src, title, subtitle, thumbna
 	// Update duration and position when playing
 	useEffect(() => {
 		if (isThisAudio) {
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setDuration(trackDuration);
 			setCurrentTime(position);
 		}
@@ -50,9 +53,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ src, title, subtitle, thumbna
 				let position = await getPosition();
 				setDuration(duration);
 				setCurrentTime(position);
-				if (state === State.Playing) {
+				if (isPlaying) {
 					await pause();
-				} else if (state === State.Paused) {
+				} else if (!isPlaying) {
 					await resume();
 				} else {
 					await playPodcast(audioId, src, title, subtitle, "Houston Public Media");
@@ -81,7 +84,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ src, title, subtitle, thumbna
 		<View style={styles.container}>
 			<View style={styles.content}>
 				<TouchableOpacity onPress={onPlayPause} style={styles.playButton}>
-					<MaterialIcons name={(state === State.Playing && isThisAudio) ? 'pause' : 'play-arrow'} size={24} color="black" />
+					<MaterialIcons name={(isPlaying && isThisAudio) ? 'play-arrow' : 'pause'} size={24} color="black" />
 				</TouchableOpacity>
 				<View style={styles.progressContainer}>
 					<Slider

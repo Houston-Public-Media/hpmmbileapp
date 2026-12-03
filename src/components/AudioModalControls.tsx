@@ -1,13 +1,15 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {Alert, Animated, Dimensions, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import React, {useRef, useState} from 'react';
+import {Alert, Animated, Dimensions, Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {useHPMAudio} from '../contexts/HPMAudioContext';
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6";
 import MaterialIcons from "@react-native-vector-icons/material-icons";
 import {color} from '../utils/colorUtils';
-import {State, useProgress} from 'react-native-track-player';
-import {AudioType, AudioTrack} from "../services/HPMAudioService";
+import {PlaybackState, useProgress} from '@rntp/player';
+import {AudioTrack, AudioType} from "../services/HPMAudioService";
 import RBSheet from 'react-native-raw-bottom-sheet';
 import SleepTimerControls from "./SleepTimerControls";
+import Slider from "@react-native-community/slider";
+
 const {height: SCREEN_HEIGHT} = Dimensions.get("window");
 
 const AudioModalControls = () => {
@@ -15,6 +17,7 @@ const AudioModalControls = () => {
 	const {
 		currentTrack,
 		state,
+		isPlaying,
 		togglePlayPause,
 		seekForward,
 		seekBackward,
@@ -22,18 +25,11 @@ const AudioModalControls = () => {
 		stop
 	} = useHPMAudio();
 	const rotateAnim = useRef(new Animated.Value(0)).current;
-	const progress = useProgress();
+	const { position, duration } = useProgress(1);
 	// @ts-ignore
 	const refRBSheet = useRef();
 	const [slidingValue, setSlidingValue] = useState(0);
-	const [sliderWidth, setSliderWidth] = useState(0);
 	const [seeking, setSeeking] = useState(false);
-
-	const seekingRef = useRef(false);
-	const slidingValueRef = useRef(0);
-	const sliderXRef = useRef(0);
-	const sliderWidthRef = useRef(0);
-	const sliderRef = useRef<View>(null);
 
 	const onPlayPausePress = async (track: AudioTrack) => {
 		try {
@@ -61,7 +57,7 @@ const AudioModalControls = () => {
 			Alert.alert('Playback Error', errorMessage);
 		}
 	};
-	if (state !== State.Playing && state !== State.Paused && state !== State.Buffering && state !== State.Loading && state !== State.Ready) {
+	if (!isPlaying && state !== PlaybackState.Idle && state !== PlaybackState.Buffering && state !== PlaybackState.Ended && state !== PlaybackState.Ready) {
 		return;
 	}
 	if (currentTrack === null) {
@@ -72,7 +68,7 @@ const AudioModalControls = () => {
 		nowPlay = currentTrack.title;
 	}
 
-	const formatTime = useCallback((seconds: number) => {
+	const formatTime = (seconds: number) => {
 		if (!Number.isFinite(seconds)) return '0:00';
 
 		const roundedSeconds = Math.max(0, Math.floor(seconds));
@@ -80,115 +76,7 @@ const AudioModalControls = () => {
 		const remainingSeconds = roundedSeconds % 60;
 
 		return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-	}, []);
-
-	const seekFromPosition = useCallback(
-		(pageX: number) => {
-			if (progress.duration <= 0) {
-				return;
-			}
-
-			const width = sliderWidthRef.current;
-
-			if (width <= 0) {
-				return;
-			}
-
-			const x = pageX - sliderXRef.current;
-			const clampedX = Math.max(0, Math.min(x, width));
-
-			const nextTime = (clampedX / width) * progress.duration;
-
-			// IMPORTANT:
-			// Keep the value in a ref so onProgress cannot overwrite
-			// the value while the user is dragging.
-			slidingValueRef.current = nextTime;
-
-			setSlidingValue(nextTime);
-		},
-		[progress.duration]
-	);
-
-	const measureSlider = useCallback(() => {
-		sliderRef.current?.measureInWindow((x, _y, width) => {
-			sliderXRef.current = x;
-			sliderWidthRef.current = width;
-			setSliderWidth(width);
-		});
-	}, []);
-
-	const finishSeek = useCallback(() => {
-		if (progress.duration <= 0) {
-			seekingRef.current = false;
-			return;
-		}
-
-		const nextTime = Math.max(
-			0,
-			Math.min(slidingValueRef.current, progress.duration)
-		);
-
-		seekingRef.current = false;
-		seekTo(nextTime);
-		setSlidingValue(nextTime);
-		setSeeking(false);
-	}, [progress.duration, seekTo]);
-
-	const sliderPanResponder = useMemo(
-		() =>
-			PanResponder.create({
-				onStartShouldSetPanResponder: () => true,
-				onMoveShouldSetPanResponder: () => true,
-
-				onPanResponderGrant: event => {
-					const nativeEvent = event.nativeEvent;
-					if (!nativeEvent || progress.duration <= 0) {
-						return;
-					}
-
-					// Capture pageX immediately because event pooling might nullify nativeEvent
-					// by the time measureInWindow callback runs.
-					const initialPageX = nativeEvent.pageX;
-					setSeeking(true);
-					seekingRef.current = true;
-					// Measure immediately in case orientation/layout changed.
-					sliderRef.current?.measureInWindow((x, _y, width) => {
-						sliderXRef.current = x;
-						sliderWidthRef.current = width;
-						setSliderWidth(width);
-
-						const relativeX = initialPageX - x;
-						const clampedX = Math.max(
-							0,
-							Math.min(relativeX, width)
-						);
-
-						const nextTime = (clampedX / width) * progress.duration;
-
-						slidingValueRef.current = nextTime;
-						setSlidingValue(nextTime);
-					});
-				},
-
-				onPanResponderMove: event => {
-					const nativeEvent = event.nativeEvent;
-					if (!nativeEvent || !seekingRef.current || progress.duration <= 0) {
-						return;
-					}
-
-					seekFromPosition(nativeEvent.pageX);
-				},
-
-				onPanResponderRelease: () => {
-					finishSeek();
-				},
-
-				onPanResponderTerminate: () => {
-					finishSeek();
-				},
-			}),
-		[progress.duration, seekFromPosition, finishSeek]
-	);
+	};
 
 	return (
 		<>
@@ -197,7 +85,7 @@ const AudioModalControls = () => {
 					style={styles.modalButton}
 					// @ts-ignore
 					onPress={() => refRBSheet.current.open()}
-					disabled={state === State.Loading || state === State.Buffering}
+					disabled={state === PlaybackState.Buffering}
 				>
 					<MaterialIcons
 						name="keyboard-double-arrow-up"
@@ -301,39 +189,23 @@ const AudioModalControls = () => {
 					{/* Audio Scrubber */}
 					{!currentTrack.isLiveStream ? (
 						<View style={styles.topRow}>
-							<Text style={styles.timeText}>{formatTime(progress.position)}</Text>
-							<View
-								ref={sliderRef}
+							<Text style={styles.timeText}>
+								{formatTime(seeking ? slidingValue : position)}
+							</Text>
+							<Slider
+								value={position}
+								maximumValue={duration}
 								style={styles.sliderWrapper}
-								onLayout={measureSlider}
-								{...sliderPanResponder.panHandlers}
-							>
-								<View style={styles.scrubberTrack}>
-									<View style={[
-										styles.scrubberProgress,
-										{
-											width: progress.duration > 0 ?
-												`${Math.min(100, Math.max(0, (slidingValue / progress.duration) * 100))}%`
-												: "0%",
-										},
-									]} />
-									<View style={[
-										styles.scrubberThumb,
-										{
-											left: progress.duration > 0 && sliderWidth > 0 ?
-												Math.min(sliderWidth - 12, Math.max(0, (slidingValue / progress.duration) * sliderWidth - 6))
-												: 0,
-										}
-									]}>
-										{seeking ? (
-										<View style={styles.scrubberThumbTooltip}>
-											<Text style={styles.scrubberThumbTooltipText}>{formatTime(slidingValue)}</Text>
-										</View>
-										) : ''}
-									</View>
-								</View>
-							</View>
-							<Text style={styles.timeText}>{formatTime(progress.duration)}</Text>
+								thumbSize={15}
+								maximumTrackTintColor={"#323232"}
+								minimumTrackTintColor={"#808080"}
+								onValueChange={(value) => { setSeeking(true); setSlidingValue(value); }}
+								onSlidingComplete={(value) => {
+									seekTo(value);
+									setSeeking(false);
+								}}
+							/>
+							<Text style={styles.timeText}>{formatTime(duration)}</Text>
 						</View>
 					) : ''}
 
@@ -343,33 +215,34 @@ const AudioModalControls = () => {
 						<TouchableOpacity
 							style={[
 								styles.seekButton,
-								(state === State.Loading || state === State.Buffering) && styles.disabledButton
+								(state === PlaybackState.Buffering) && styles.disabledButton
 							]}
 							onPress={() => seekBackward(10)}
-							disabled={state === State.Loading || state === State.Buffering}
+							disabled={state === PlaybackState.Buffering}
 						>
 							<MaterialIcons
 								name="replay-10"
 								size={40}
-								color={state !== State.Loading && state !== State.Buffering ? color.primary : '#888'}
+								color={state !== PlaybackState.Buffering ? color.primary : '#888'}
 							/>
 						</TouchableOpacity>
 					) : ''}
 						<TouchableOpacity
 							style={[
 								styles.mainPlayButton,
-								state === State.Playing && styles.pauseButton,
-								(state === State.Loading || state === State.Buffering) && styles.disabledButton
+								isPlaying && styles.pauseButton,
+								(state === PlaybackState.Buffering) && styles.disabledButton
 							]}
 							onPress={() => onPlayPausePress(currentTrack)}
 						>
 							<View style={styles.iconWrapper}>
-								{(state === State.Loading || state === State.Buffering) ? (
+								{(state === PlaybackState.Buffering) ? (
 									<Animated.View
 										style={[
 											styles.iconWrapper,
 											{
 												transform: [{
+													// eslint-disable-next-line react-hooks/refs
 													rotate: rotateAnim.interpolate({
 														inputRange: [0, 1],
 														outputRange: ['0deg', '360deg'],
@@ -383,7 +256,7 @@ const AudioModalControls = () => {
 								) : (
 									<View style={styles.iconWrapper}>
 										<MaterialIcons
-											name={(state === State.Paused || state === State.Ready) ? 'play-arrow' : 'pause'}
+											name={(isPlaying) ? 'pause' : 'play-arrow'}
 											size={40}
 											color={color.primary}
 										/>
@@ -411,15 +284,15 @@ const AudioModalControls = () => {
 							<TouchableOpacity
 								style={[
 									styles.seekButton,
-									(state === State.Loading || state === State.Buffering) && styles.disabledButton
+									(state === PlaybackState.Buffering) && styles.disabledButton
 								]}
 								onPress={() => seekForward(10)}
-								disabled={state === State.Loading || state === State.Buffering}
+								disabled={state === PlaybackState.Buffering}
 							>
 								<MaterialIcons
 									name="forward-10"
 									size={40}
-									color={state !== State.Loading && state !== State.Buffering ? color.primary : '#888'}
+									color={state !== PlaybackState.Buffering ? color.primary : '#888'}
 								/>
 							</TouchableOpacity>
 						) : ''}
@@ -480,7 +353,7 @@ const styles = StyleSheet.create({
 		position: 'absolute',
 		top: -50,
 		width: 60,
-		left: -30,
+		left: "45%",
 		padding: 8,
 		backgroundColor: '#000',
 		alignItems: 'center',

@@ -6,7 +6,7 @@ import { color } from '../utils/colorUtils';
 import { Podcast, PodcastEpisode } from '../services/podcastApi';
 import { useHPMAudio } from '../contexts/HPMAudioContext';
 import { decodeHtmlEntities } from '../utils/htmlUtils';
-import { State } from "react-native-track-player";
+import { PlaybackState } from "@rntp/player";
 
 interface PodcastEpisodeCardProps {
 	episode: PodcastEpisode;
@@ -15,11 +15,13 @@ interface PodcastEpisodeCardProps {
 }
 
 const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcast, onPress }) => {
+	// eslint-disable-next-line react-hooks/refs
 	const rotateAnim = useRef(new Animated.Value(0)).current;
 
 	// Use universal audio context
 	const {
 		state,
+		isPlaying,
 		playPodcast,
 		pause,
 		resume,
@@ -29,8 +31,8 @@ const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcas
 	// Check if this is the current episode
 	const podcastId = `podcast_${episode.id}`;
 	const isCurrentEpisode = isCurrentTrack(podcastId);
-	const isPlayingNow = isCurrentEpisode && state === State.Playing;
-	const isLoadingAudio = isCurrentEpisode && ( state === State.Loading || state === State.Buffering );
+	const isPlayingNow = isCurrentEpisode && isPlaying;
+	const isLoadingAudio = isCurrentEpisode && ( state === PlaybackState.Buffering );
 
 	// Optimized rotation animation for loading spinner
 	useEffect(() => {
@@ -87,7 +89,7 @@ const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcas
 		<TouchableOpacity
 			style={[
 				styles.card,
-				isCurrentEpisode && ( state === State.Playing || state === State.Paused || state === State.Ready || state === State.Buffering || state === State.Loading ) && styles.activeCard
+				isCurrentEpisode && ( isPlaying || state === PlaybackState.Idle || state === PlaybackState.Ready || state === PlaybackState.Buffering ) && styles.activeCard
 			]}
 			onPress={onPress ? onPress : () => Linking.openURL(episode.permalink)}
 			activeOpacity={0.7}
@@ -98,7 +100,7 @@ const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcas
 					style={styles.thumbnail}
 					resizeMode="cover"
 				/>
-				{(isCurrentEpisode && ( state === State.Playing || state === State.Paused || state === State.Ready )) && (
+				{(isCurrentEpisode && ( isPlaying || state === PlaybackState.Idle || state === PlaybackState.Ready )) && (
 					<View style={styles.playingIndicator}>
 						<MaterialIcons name="volume-up" size={12} color="#fff" />
 					</View>
@@ -109,6 +111,7 @@ const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcas
 							<Animated.View
 								style={{
 									transform: [{
+										// eslint-disable-next-line react-hooks/refs
 										rotate: rotateAnim.interpolate({
 											inputRange: [0, 1],
 											outputRange: ['0deg', '360deg'],
@@ -148,7 +151,7 @@ const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcas
 					try {
 						if (episode.attachments?.url) {
 							if (isCurrentEpisode) {
-								if (state === State.Playing) {
+								if (isPlaying) {
 									// Pause if currently playing
 									await pause();
 								} else {
@@ -182,6 +185,7 @@ const PodcastEpisodeCard: React.FC<PodcastEpisodeCardProps> = ({ episode, podcas
 					<Animated.View
 						style={{
 							transform: [{
+								// eslint-disable-next-line react-hooks/refs
 								rotate: rotateAnim.interpolate({
 									inputRange: [0, 1],
 									outputRange: ['0deg', '360deg'],

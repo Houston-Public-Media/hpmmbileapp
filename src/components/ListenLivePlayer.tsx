@@ -7,7 +7,7 @@ import MaterialIcons from "@react-native-vector-icons/material-icons";
 import { color } from '../utils/colorUtils';
 import { useHPMAudio } from '../contexts/HPMAudioContext';
 import { AudioTrack } from '../services/HPMAudioService';
-import { State } from 'react-native-track-player';
+import { PlaybackState } from '@rntp/player';
 
 interface ListenLivePlayerProps {
 	track: AudioTrack;
@@ -17,10 +17,12 @@ interface ListenLivePlayerProps {
 const ListenLivePlayer = ({ track, onPlay }: ListenLivePlayerProps) => {
 
 	const [canSeek, setCanSeek] = useState(false);
+	// eslint-disable-next-line react-hooks/refs
 	const rotateAnim = useRef(new Animated.Value(0)).current;
 
 	const {
 		currentTrack,
+		isPlaying,
 		state,
 		canSeek: audioCanSeek,
 		togglePlayPause,
@@ -31,12 +33,13 @@ const ListenLivePlayer = ({ track, onPlay }: ListenLivePlayerProps) => {
 
 	// Update seek capability
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setCanSeek(audioCanSeek && !currentTrack?.isLiveStream);
 	}, [audioCanSeek, currentTrack]);
 
 	// Optimized rotation animation for loading spinner
 	useEffect(() => {
-		if (state === State.Loading || State.Buffering) {
+		if (state === PlaybackState.Buffering) {
 			rotateAnim.setValue(0);
 			const animation = Animated.loop(
 				Animated.timing(rotateAnim, {
@@ -66,7 +69,7 @@ const ListenLivePlayer = ({ track, onPlay }: ListenLivePlayerProps) => {
 
 			// Don't allow new actions while another track is loading
 			if (
-				(state === State.Loading || state === State.Buffering) &&
+				(state === PlaybackState.Buffering) &&
 				currentTrackId &&
 				currentTrackId !== track.id
 			) {
@@ -119,9 +122,9 @@ const ListenLivePlayer = ({ track, onPlay }: ListenLivePlayerProps) => {
 
 	const renderItem = (item: AudioTrack) => {
 		const isCurrent = currentTrackId === item.id;
-		const isCurrentlyPlaying = isCurrent && state === State.Playing && tracksReady;
+		const isCurrentlyPlaying = isCurrent && isPlaying && tracksReady;
 		// Only show loading if this is the current track AND (it's actually loading OR tracks are being loaded)
-		const isCurrentlyLoading = isCurrent && (state === State.Loading || state === State.Buffering || (!tracksReady && currentTrackId !== null));
+		const isCurrentlyLoading = isCurrent && (state === PlaybackState.Buffering || (!tracksReady && currentTrackId !== null));
 		const isDisabled = !tracksReady;
 
 		return (
@@ -231,6 +234,7 @@ const ListenLivePlayer = ({ track, onPlay }: ListenLivePlayerProps) => {
 		);
 	};
 
+	// eslint-disable-next-line react-hooks/refs
 	return renderItem(track);
 };
 

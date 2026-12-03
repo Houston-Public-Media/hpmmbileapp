@@ -1,16 +1,7 @@
 // src/services/HPMAudioService.ts
 
-import TrackPlayer, {
-	AppKilledPlaybackBehavior,
-	Capability,
-	Event,
-	IOSCategoryOptions,
-	RepeatMode,
-	State,
-	Track as TPTrack,
-} from 'react-native-track-player';
-import {Platform, AppState} from "react-native";
-import Constants from "expo-constants";
+import TrackPlayer, {Event, PlaybackState, PlayerCommand, RepeatMode, MediaItem as TPTrack, useActiveMediaItem} from '@rntp/player';
+import {AppState, Platform} from "react-native";
 
 // Audio source types
 export enum AudioType {
@@ -48,22 +39,17 @@ export interface AudioTrack {
 // Player state interface
 export interface HPMAudioState {
 	currentTrack: AudioTrack | null;
-	state: State;
+	state: PlaybackState;
 	position: number;
 	duration: number;
 	canSeek: boolean;
 	repeatMode: RepeatMode;
 	sleep: number;
 	sleepState: SleepState;
+	isPlaying: boolean;
 }
 
 // Event callbacks interface
-export interface AudioEventCallbacks {
-	onStateChange?: (state: HPMAudioState) => void;
-	onTrackChange?: (track: AudioTrack | null) => void;
-	onPlaybackError?: (error: any) => void;
-}
-
 export interface Station {
 	id: number;
 	name: string;
@@ -77,13 +63,14 @@ export interface Station {
 class HPMAudioService {
 	private state: HPMAudioState = {
 		currentTrack: null,
-		state: State.Stopped,
+		state: PlaybackState.Idle,
 		position: 0,
 		duration: 0,
 		canSeek: false,
 		repeatMode: RepeatMode.Off,
 		sleep: 0,
-		sleepState: SleepState.None
+		sleepState: SleepState.None,
+		isPlaying: false
 	};
 
 	private isInitialized = false;
@@ -112,30 +99,21 @@ class HPMAudioService {
 		try {
 			// Setup the player with background capabilities
 			console.log('HPM Audio Service: Setting up TrackPlayer...');
-			await TrackPlayer.setupPlayer({
-				autoHandleInterruptions: true,
-				autoUpdateMetadata: true,
-				iosCategoryOptions: [
-					IOSCategoryOptions.AllowAirPlay,
-				]
+			TrackPlayer.setupPlayer({
+				autoUpdateMetadataFromStream: false,
+				liveResumeBehavior: "live-edge"
 			});
 			//console.log('HPM Audio Service: TrackPlayer setup complete');
 
 			// Configure capabilities for all audio types
 			//console.log('HPM Audio Service: Configuring options...');
-			await TrackPlayer.updateOptions({
-				android: {
-					appKilledPlaybackBehavior: AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
-				},
+			TrackPlayer.setCommands({
 				capabilities: [
-					Capability.Play,
-					Capability.Pause,
-					Capability.Stop
+					PlayerCommand.PlayPause,
+					PlayerCommand.Stop
 				],
-				forwardJumpInterval: 15,
-				backwardJumpInterval: 15,
-				compactCapabilities: [Capability.Play, Capability.Pause, Capability.Stop],
-				progressUpdateEventInterval: 1
+				forwardInterval: 15,
+				backwardInterval: 15
 			});
 			//console.log('HPM Audio Service: Options configured');
 
@@ -168,20 +146,25 @@ class HPMAudioService {
 	 */
 	private setupEventListeners(): void {
 		// Listen to playback state changes
-		TrackPlayer.addEventListener(Event.PlaybackState, async (event) => {
-			const { state } = event;
-			this.state.state = state as State;
+		TrackPlayer.addEventListener(Event.PlaybackStateChanged, async (event) => {
+			this.state.state = event.state;
+			this.notifyStateChange();
+		});
+
+		TrackPlayer.addEventListener(Event.IsPlayingChanged, async (event) => {
+			this.state.isPlaying = TrackPlayer.isPlaying();
 			this.notifyStateChange();
 		});
 
 		// Listen to track changes
-		TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, async (event) => {
+		TrackPlayer.addEventListener(Event.MediaItemTransition, async (event) => {
 			this.notifyStateChange();
 		});
 
 		// Listen to playback errors
 		TrackPlayer.addEventListener(Event.PlaybackError, (event) => {
 			console.error('Playback error:', event);
+			if (event.code === 'network') TrackPlayer.retry();
 			this.notifyStateChange();
 		});
 
@@ -192,58 +175,51 @@ class HPMAudioService {
 
 			// Update canSeek based on duration
 			this.state.canSeek = event.duration > 0;
-
-			const currentDate = new Date();
-			const now = currentDate.getTime();
-			if (this.state.sleepState === SleepState.Set) {
-				if (this.state.sleep > 0 && this.state.sleep <= now) {
-					console.log("Stopping Audio Playback: ", currentDate.toLocaleDateString('en-US', {
-						month: 'long',
-						day: 'numeric',
-						year: 'numeric',
-						hour: 'numeric',
-						minute: '2-digit',
-						hour12: true
-					}));
-					await this.stop();
-					this.state.sleep = 0;
-				}
-			} else if (this.state.sleepState === SleepState.Canceled) {
-				this.state.sleep = 0;
-				this.state.sleepState = SleepState.None;
-			}
+			//
+			// const currentDate = new Date();
+			// const now = currentDate.getTime();
+			// if (this.state.sleepState === SleepState.Set) {
+			// 	if (this.state.sleep > 0 && this.state.sleep <= now) {
+			// 		console.log("Stopping Audio Playback: ", currentDate.toLocaleDateString('en-US', {
+			// 			month: 'long',
+			// 			day: 'numeric',
+			// 			year: 'numeric',
+			// 			hour: 'numeric',
+			// 			minute: '2-digit',
+			// 			hour12: true
+			// 		}));
+			// 		await this.stop();
+			// 		this.state.sleep = 0;
+			// 	}
+			// } else if (this.state.sleepState === SleepState.Canceled) {
+			// 	this.state.sleep = 0;
+			// 	this.state.sleepState = SleepState.None;
+			// }
 			//this.notifyStateChange();
 			// Don't notify on every progress update to avoid excessive re-renders
 			// Components can subscribe to progress updates separately if needed
 		});
 
-		// Listen to queue end
-		TrackPlayer.addEventListener(Event.PlaybackQueueEnded, () => {
-			this.notifyStateChange();
-		});
+		TrackPlayer.addEventListener(Event.SleepTimerTriggered, ({ type }) => {
+			console.log(`Sleep timer fired (${type})`);
+			this.state.sleep = 0;
+			this.state.sleepState = SleepState.None;
 
-		TrackPlayer.addEventListener(Event.MetadataTimedReceived, (event) => {
-			const meta = event.metadata[0].raw;
-			meta.forEach((item) => {
-				if ( ( item.keySpace === 'org.id3' || item.keySpace === 'icy' ) && item.key.toLowerCase() === 'streamurl' ) {
-					const url = new URL('https://www.houstonpublicmedia.org/?' + item.value);
-					const artist= url.searchParams.get('artist') || '';
-					const title = url.searchParams.get('title') || '';
-					if (artist !== '' && title !== '' && this.state.currentTrack !== null) {
-						this.state.currentTrack.artist = artist;
-						this.state.currentTrack.title = title;
-						TrackPlayer.getActiveTrack().then(r => {
-							let track = r;
-							if (track !== undefined && track.artist !== artist && track.title !== title) {
-								track.artist = artist;
-								track.title = title;
-								TrackPlayer.updateNowPlayingMetadata(track);
-							}
-						})
-						this.notifyStateChange();
-					}
+		});
+		TrackPlayer.addEventListener(Event.MetadataReceived, (event) => {
+			console.log("Metadata Received: ", event);
+			const artist = event.artist || '';
+			const title = event.title || '';
+			if (artist !== '' && title !== '') {
+				if ( this.state.currentTrack !== null ) {
+					this.state.currentTrack.artist = artist;
+					this.state.currentTrack.title = title;
 				}
-			});
+				TrackPlayer.updateMetadata(0, {
+					artist: artist,
+					title: title
+				});
+			}
 		});
 	}
 
@@ -371,54 +347,49 @@ class HPMAudioService {
 			if (!success) return;
 
 			if (track.isLiveStream) {
-				await TrackPlayer.updateOptions({
+				TrackPlayer.setCommands({
 					capabilities: [
-						Capability.Play,
-						Capability.Pause,
-						Capability.Stop
-					],
-					progressUpdateEventInterval: 1
+						PlayerCommand.PlayPause,
+						PlayerCommand.Stop
+					]
 				});
 			} else {
-				await TrackPlayer.updateOptions({
+				TrackPlayer.setCommands({
 					capabilities: [
-						Capability.Play,
-						Capability.Pause,
-						Capability.Stop,
-						Capability.SeekTo,
-						Capability.JumpForward,
-						Capability.JumpBackward
-					],
-					progressUpdateEventInterval: 1
+						PlayerCommand.PlayPause,
+						PlayerCommand.Stop,
+						PlayerCommand.Seek,
+						PlayerCommand.SkipForward,
+						PlayerCommand.SkipBackward
+					]
 				});
 			}
 			// Set loading state
 			this.state.currentTrack = track;
 			this.notifyStateChange();
 
-			await TrackPlayer.reset();
+			TrackPlayer.clearCache();
 			// Add track to queue
 			const tpTrack: TPTrack = {
-				id: track.id,
+				mediaId: track.id,
 				url: track.url,
 				title: track.title,
 				artist: track.artist,
-				album: track.album,
-				artwork: track.artwork,
-				isLiveStream: track.isLiveStream || false,
-				duration: track.duration,
-				userAgent: "HPM Mobile/" + ( Constants.expoConfig?.version ?? 'Unknown' ) + " (Build/" + ( Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? 'Unknown' : Constants.expoConfig?.android?.versionCode ?? 'Unknown' ) + "; " + Platform.OS + ")"
+				albumTitle: track.album,
+				artworkUrl: track.artwork,
+				isLive: track.isLiveStream || false,
+				duration: track.duration
 			};
 
-			await TrackPlayer.add(tpTrack);
-			await TrackPlayer.play();
+			TrackPlayer.setMediaItems([tpTrack]);
+			TrackPlayer.play();
 
 			// Update state
 			this.state.currentTrack = track;
 
 			// Add timeout to clear loading state if playback doesn't start
 			setTimeout(() => {
-				if (this.state.state === State.Loading && this.state.currentTrack?.id === track.id) {
+				if (this.state.state === PlaybackState.Buffering && this.state.currentTrack?.id === track.id) {
 					this.notifyStateChange();
 				}
 			}, 3000);
@@ -485,7 +456,7 @@ class HPMAudioService {
 
 			// If same track, toggle play/pause
 			if (currentTrack && currentTrack.id === track.id) {
-				if (this.state.state === State.Playing) {
+				if (this.state.isPlaying) {
 					await this.pause();
 				} else {
 					await this.resume();
@@ -504,16 +475,15 @@ class HPMAudioService {
 	 */
 	async pause(): Promise<void> {
 	try {
-		const playbackState = await TrackPlayer.getPlaybackState();
-
 		if (
-			playbackState.state === State.Playing ||
-			playbackState.state === State.Buffering
+			this.state.isPlaying ||
+			this.state.state === PlaybackState.Buffering
 		) {
-			await TrackPlayer.pause();
+			TrackPlayer.pause();
 		}
 
-		this.state.state = State.Paused;
+		this.state.state = PlaybackState.Idle;
+		this.state.isPlaying = false;
 		this.notifyStateChange();
 	} catch (error) {
 		console.error('Error pausing track:', error);
@@ -526,7 +496,10 @@ class HPMAudioService {
 	 */
 	async resume(): Promise<void> {
 		try {
-			await TrackPlayer.play();
+			if (this.state.currentTrack?.isLiveStream) {
+				TrackPlayer.clearCache();
+			}
+			TrackPlayer.play();
 			this.notifyStateChange();
 		} catch (error) {
 			console.error('Error resuming track:', error);
@@ -540,7 +513,7 @@ class HPMAudioService {
 	 */
 	async stop(): Promise<void> {
 		try {
-			await TrackPlayer.stop();
+			TrackPlayer.stop();
 			this.state.currentTrack = null;
 			this.notifyStateChange();
 		} catch (error) {
@@ -554,7 +527,7 @@ class HPMAudioService {
 	 */
 	async seekTo(position: number): Promise<void> {
 		try {
-			await TrackPlayer.seekTo(position);
+			TrackPlayer.seekTo(position);
 		} catch (error) {
 			console.error('Error seeking:', error);
 			throw error;
@@ -566,9 +539,7 @@ class HPMAudioService {
 	 */
 	async seekForward(seconds: number = 10): Promise<void> {
 		try {
-			await TrackPlayer.getProgress().then( async (e) => {
-				await this.seekTo( Math.min(e.position + seconds, e.duration || e.position + seconds) );
-			});
+			TrackPlayer.seekBy(seconds);
 		} catch (error) {
 			console.error('Error seeking forward:', error);
 			throw error;
@@ -580,9 +551,7 @@ class HPMAudioService {
 	 */
 	async seekBackward(seconds: number = 10): Promise<void> {
 		try {
-			await TrackPlayer.getProgress().then( async (e) => {
-				await this.seekTo( Math.max(e.position - seconds, 0) );
-			});
+			TrackPlayer.seekBy(-seconds);
 		} catch (error) {
 			console.error('Error seeking backward:', error);
 			throw error;
@@ -594,7 +563,7 @@ class HPMAudioService {
 	 */
 	async skipToNext(): Promise<void> {
 		try {
-			await TrackPlayer.skipToNext();
+			TrackPlayer.skipToNext();
 		} catch (error) {
 			console.error('Error skipping to next:', error);
 			throw error;
@@ -606,7 +575,7 @@ class HPMAudioService {
 	 */
 	async skipToPrevious(): Promise<void> {
 		try {
-			await TrackPlayer.skipToPrevious();
+			TrackPlayer.skipToPrevious();
 		} catch (error) {
 			console.error('Error skipping to previous:', error);
 			throw error;
@@ -618,7 +587,7 @@ class HPMAudioService {
 	 */
 	async getPosition(): Promise<number> {
 		try {
-			let progress = await TrackPlayer.getProgress();
+			let progress = TrackPlayer.getProgress();
 			return progress.position;
 		} catch (error) {
 			console.error('Error getting position:', error);
@@ -631,7 +600,7 @@ class HPMAudioService {
 	 */
 	async getDuration(): Promise<number> {
 		try {
-			let progress = await TrackPlayer.getProgress();
+			let progress = TrackPlayer.getProgress();
 			return progress.duration;
 		} catch (error) {
 			console.error('Error getting duration:', error);
@@ -641,16 +610,11 @@ class HPMAudioService {
 
 	async setSleepTimer(time: number): Promise<boolean> {
 		try {
-			this.state.sleep = time;
+			const now = Date.now();
+			this.state.sleep = (time * 1000 ) + now;
 			this.state.sleepState = SleepState.Set;
-			console.log("Setting Sleep Timer: ", new Date(time).toLocaleDateString('en-US', {
-				month: 'long',
-				day: 'numeric',
-				year: 'numeric',
-				hour: 'numeric',
-				minute: '2-digit',
-				hour12: true
-			}));
+			console.log("Sleep Timer: ", time);
+			TrackPlayer.sleepAfterTime(time, { fadeOutSeconds: 15 });
 			return true;
 		} catch (error) {
 			console.error('Error setting sleep timer:', error);
@@ -669,7 +633,9 @@ class HPMAudioService {
 
 	async cancelSleepTimer(): Promise<void> {
 		try {
-			this.state.sleepState = SleepState.Canceled;
+			TrackPlayer.cancelSleepTimer();
+			this.state.sleep = 0;
+			this.state.sleepState = SleepState.None;
 		} catch (error) {
 			console.error('Error canceling sleep timer:', error);
 		}
@@ -688,7 +654,7 @@ class HPMAudioService {
 	isTrackPlaying(trackId: string): boolean {
 		return (
 			this.state.currentTrack?.id === trackId &&
-			this.state.state === State.Playing
+			this.state.isPlaying
 		);
 	}
 
@@ -726,17 +692,18 @@ class HPMAudioService {
 	async cleanup(): Promise<void> {
 		try {
 			await this.stop();
-			await TrackPlayer.reset();
+			TrackPlayer.clearCache();
 
 			this.state = {
 				currentTrack: null,
-				state: State.Stopped,
+				state: PlaybackState.Ended,
 				position: 0,
 				duration: 0,
 				canSeek: false,
 				repeatMode: RepeatMode.Off,
 				sleep: 0,
-				sleepState: SleepState.None
+				sleepState: SleepState.None,
+				isPlaying: false
 			};
 
 			this.stateChangeListeners.clear();
@@ -751,40 +718,41 @@ class HPMAudioService {
 // Export singleton instance
 export const hpmAudioService = new HPMAudioService();
 
-export async function PlaybackService() {
-	TrackPlayer.addEventListener(Event.RemotePlay, () => {
-		TrackPlayer.play();
-	});
-
-	TrackPlayer.addEventListener(Event.RemotePause, () => {
-		TrackPlayer.pause();
-	});
-
-	TrackPlayer.addEventListener(Event.RemoteStop, () => {
-		TrackPlayer.stop();
-	});
-
-	TrackPlayer.addEventListener(Event.RemoteNext, async () => {
-		const position = await TrackPlayer.getProgress();
-		await TrackPlayer.seekTo(position.position + 10);
-	});
-
-	TrackPlayer.addEventListener(Event.RemotePrevious, async () => {
-		const position = await TrackPlayer.getProgress();
-		await TrackPlayer.seekTo(Math.max(0, position.position - 10));
-	});
-
-	TrackPlayer.addEventListener(Event.RemoteSeek, async (event) => {
-		await TrackPlayer.seekTo(event.position);
-	});
-
-	TrackPlayer.addEventListener(Event.RemoteJumpForward, async (event) => {
-		const position = await TrackPlayer.getProgress();
-		await TrackPlayer.seekTo(position.position + (event.interval || 10));
-	});
-
-	TrackPlayer.addEventListener(Event.RemoteJumpBackward, async (event) => {
-		const position = await TrackPlayer.getProgress();
-		await TrackPlayer.seekTo(Math.max(0, position.position - (event.interval || 10)));
-	});
+export function PlaybackService() {
+	return hpmAudioService;
+// 	TrackPlayer.addEventListener(Event.RemotePlay, () => {
+// 		TrackPlayer.play();
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemotePause, () => {
+// 		TrackPlayer.pause();
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemoteStop, () => {
+// 		TrackPlayer.stop();
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemoteNext, async () => {
+// 		const position = await TrackPlayer.getProgress();
+// 		await TrackPlayer.seekTo(position.position + 10);
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemotePrevious, async () => {
+// 		const position = await TrackPlayer.getProgress();
+// 		await TrackPlayer.seekTo(Math.max(0, position.position - 10));
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemoteSeek, async (event) => {
+// 		await TrackPlayer.seekTo(event.position);
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemoteSkipForward, async (event) => {
+// 		const position = await TrackPlayer.getProgress();
+// 		await TrackPlayer.seekTo(position.position + (event.interval || 10));
+// 	});
+//
+// 	TrackPlayer.addEventListener(Event.RemoteJumpBackward, async (event) => {
+// 		const position = await TrackPlayer.getProgress();
+// 		await TrackPlayer.seekTo(Math.max(0, position.position - (event.interval || 10)));
+// 	});
 }

@@ -43,9 +43,9 @@ const SleepTimerControls = () => {
 		}
 	};
 	const setSleepTimer = async () => {
-		const ahead = ( ( selectedHour * 60 * 60 ) + ( selectedMinute * 60 ) ) * 1000;
+		const ahead = ( ( selectedHour * 60 * 60 ) + ( selectedMinute * 60 ) );
 		const now = new Date();
-		const endTime = new Date( now.getTime() + ahead );
+		const endTime = new Date( now.getTime() + ( ahead * 1000 ) );
 		const timeFormatted = endTime.toLocaleDateString('en-US', {
 			month: 'long',
 			day: 'numeric',

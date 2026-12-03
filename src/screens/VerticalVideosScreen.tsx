@@ -14,6 +14,7 @@ import { TalkshowEntry, BrightcoveVideo } from '../type';
 import AudioFooter from "../components/AudioFooter";
 import { useHPMAudio } from "../contexts/HPMAudioContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Slider from "@react-native-community/slider";
 
 
 const NUM_COLUMNS = 2;
@@ -120,7 +121,7 @@ const ShortsPlayer = ({ video, onClose, onPlaybackStart }: ShortsPlayerProps) =>
 	const toggleControls = useCallback(() => {
 		setControlsVisible(current => {
 			if (!current) return true;
-			return paused ? true : false;
+			return paused;
 		});
 	}, [paused]);
 
@@ -159,47 +160,42 @@ const ShortsPlayer = ({ video, onClose, onPlaybackStart }: ShortsPlayerProps) =>
 		setControlsVisible(true);
 	}, [currentTime, duration]);
 
-	const seekFromPosition = useCallback(
-		(pageX: number) => {
-			if (!loadedRef.current || duration <= 0) {
-				return;
-			}
+	// const seekFromPosition = useCallback(
+	// 	(pageX: number) => {
+	// 		if (!loadedRef.current || duration <= 0) {
+	// 			return;
+	// 		}
+	//
+	// 		const width = sliderWidthRef.current;
+	//
+	// 		if (width <= 0) {
+	// 			return;
+	// 		}
+	//
+	// 		const x = pageX - sliderXRef.current;
+	// 		const clampedX = Math.max(0, Math.min(x, width));
+	// 		const nextTime = (clampedX / width) * duration;
+	//
+	// 		slidingValueRef.current = nextTime;
+	// 		setSlidingValue(nextTime);
+	// 	},
+	// 	[duration]
+	// );
+	//
+	// const measureSlider = useCallback(() => {
+	// 	sliderRef.current?.measureInWindow((x, _y, width) => {
+	// 		sliderXRef.current = x;
+	// 		sliderWidthRef.current = width;
+	// 		setSliderWidth(width);
+	// 	});
+	// }, []);
 
-			const width = sliderWidthRef.current;
-
-			if (width <= 0) {
-				return;
-			}
-
-			const x = pageX - sliderXRef.current;
-			const clampedX = Math.max(0, Math.min(x, width));
-			const nextTime = (clampedX / width) * duration;
-
-			slidingValueRef.current = nextTime;
-			setSlidingValue(nextTime);
-		},
-		[duration]
-	);
-
-	const measureSlider = useCallback(() => {
-		sliderRef.current?.measureInWindow((x, _y, width) => {
-			sliderXRef.current = x;
-			sliderWidthRef.current = width;
-			setSliderWidth(width);
-		});
-	}, []);
-
-	const finishSeek = useCallback(() => {
+	const finishSeek = useCallback((nextTime: number) => {
 		if (!loadedRef.current || duration <= 0) {
 			seekingRef.current = false;
 			setSeeking(false);
 			return;
 		}
-
-		const nextTime = Math.max(
-			0,
-			Math.min(slidingValueRef.current, duration)
-		);
 
 		seekingRef.current = false;
 
@@ -212,74 +208,74 @@ const ShortsPlayer = ({ video, onClose, onPlaybackStart }: ShortsPlayerProps) =>
 		setControlsVisible(true);
 	}, [duration]);
 
-	const sliderPanResponder = useMemo(
-		() =>
-			PanResponder.create({
-				onStartShouldSetPanResponder: () => true,
-				onMoveShouldSetPanResponder: () => true,
-
-				onPanResponderGrant: event => {
-					const nativeEvent = event.nativeEvent;
-
-					if (
-						!nativeEvent ||
-						!loadedRef.current ||
-						duration <= 0
-					) {
-						return;
-					}
-
-					const initialPageX = nativeEvent.pageX;
-
-					seekingRef.current = true;
-					setSeeking(true);
-					setControlsVisible(true);
-
-					sliderRef.current?.measureInWindow((x, _y, width) => {
-						sliderXRef.current = x;
-						sliderWidthRef.current = width;
-						setSliderWidth(width);
-
-						const relativeX = initialPageX - x;
-
-						const clampedX = Math.max(
-							0,
-							Math.min(relativeX, width)
-						);
-
-						const nextTime =
-							(clampedX / width) * duration;
-
-						slidingValueRef.current = nextTime;
-						setSlidingValue(nextTime);
-					});
-				},
-
-				onPanResponderMove: event => {
-					const nativeEvent = event.nativeEvent;
-
-					if (
-						!nativeEvent ||
-						!seekingRef.current ||
-						!loadedRef.current ||
-						duration <= 0
-					) {
-						return;
-					}
-
-					seekFromPosition(nativeEvent.pageX);
-				},
-
-				onPanResponderRelease: () => {
-					finishSeek();
-				},
-
-				onPanResponderTerminate: () => {
-					finishSeek();
-				},
-			}),
-		[duration, seekFromPosition, finishSeek]
-	);
+	// const sliderPanResponder = useMemo(
+	// 	() =>
+	// 		PanResponder.create({
+	// 			onStartShouldSetPanResponder: () => true,
+	// 			onMoveShouldSetPanResponder: () => true,
+	//
+	// 			onPanResponderGrant: event => {
+	// 				const nativeEvent = event.nativeEvent;
+	//
+	// 				if (
+	// 					!nativeEvent ||
+	// 					!loadedRef.current ||
+	// 					duration <= 0
+	// 				) {
+	// 					return;
+	// 				}
+	//
+	// 				const initialPageX = nativeEvent.pageX;
+	//
+	// 				seekingRef.current = true;
+	// 				setSeeking(true);
+	// 				setControlsVisible(true);
+	//
+	// 				sliderRef.current?.measureInWindow((x, _y, width) => {
+	// 					sliderXRef.current = x;
+	// 					sliderWidthRef.current = width;
+	// 					setSliderWidth(width);
+	//
+	// 					const relativeX = initialPageX - x;
+	//
+	// 					const clampedX = Math.max(
+	// 						0,
+	// 						Math.min(relativeX, width)
+	// 					);
+	//
+	// 					const nextTime =
+	// 						(clampedX / width) * duration;
+	//
+	// 					slidingValueRef.current = nextTime;
+	// 					setSlidingValue(nextTime);
+	// 				});
+	// 			},
+	//
+	// 			onPanResponderMove: event => {
+	// 				const nativeEvent = event.nativeEvent;
+	//
+	// 				if (
+	// 					!nativeEvent ||
+	// 					!seekingRef.current ||
+	// 					!loadedRef.current ||
+	// 					duration <= 0
+	// 				) {
+	// 					return;
+	// 				}
+	//
+	// 				seekFromPosition(nativeEvent.pageX);
+	// 			},
+	//
+	// 			onPanResponderRelease: () => {
+	// 				finishSeek();
+	// 			},
+	//
+	// 			onPanResponderTerminate: () => {
+	// 				finishSeek();
+	// 			},
+	// 		}),
+	// 	[duration, seekFromPosition, finishSeek]
+	// );
 
 	const formatTime = useCallback((seconds: number) => {
 		if (!Number.isFinite(seconds)) return '0:00';
@@ -537,67 +533,18 @@ const ShortsPlayer = ({ video, onClose, onPlaybackStart }: ShortsPlayerProps) =>
 											: currentTime
 									)}
 								</Text>
-
-								{/* SCRUBBER */}
-								<View
-									ref={sliderRef}
-									onLayout={measureSlider}
+								<Slider
+									value={currentTime}
+									maximumValue={duration}
 									style={styles.sliderWrapper}
-									{...sliderPanResponder.panHandlers}
-								>
-									<View style={styles.scrubberTrack}>
-
-										<View
-											style={[
-												styles.scrubberProgress,
-												{
-													width:
-														duration > 0
-															? `${
-																	Math.min(
-																		100,
-																		(
-																			(seeking
-																				? slidingValue
-																				: currentTime) /
-																			duration
-																		) *
-																			100
-																	)
-																}%`
-															: "0%",
-												},
-											]}
-										/>
-
-										<View
-											style={[
-												styles.scrubberThumb,
-												{
-													left:
-														duration > 0 &&
-														sliderWidth > 0
-															? Math.max(
-																	0,
-																	Math.min(
-																		sliderWidth - 12,
-																		(
-																			(seeking
-																				? slidingValue
-																				: currentTime) /
-																			duration
-																		) *
-																			sliderWidth -
-																			6
-																	)
-																)
-															: 0,
-												},
-											]}
-										/>
-
-									</View>
-								</View>
+									thumbSize={15}
+									maximumTrackTintColor={"#323232"}
+									minimumTrackTintColor={"#808080"}
+									onValueChange={(value) => { setSeeking(true); setSlidingValue(value); }}
+									onSlidingComplete={(value) => {
+										finishSeek(value);
+									}}
+								/>
 
 								{/* DURATION */}
 								<Text style={styles.timeText}>
@@ -748,6 +695,7 @@ const VerticalVideosScreen = () => {
 	}, [loadPriorityData, loadVideos]);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		loadPriorityData();
 		loadVideos({ reset: true });
 	}, [loadPriorityData, loadVideos]);
@@ -803,7 +751,9 @@ const VerticalVideosScreen = () => {
 				</TouchableOpacity>
 			);
 		}
-		return null;
+		return (
+			<View style={styles.footerState} />
+		);
 	}, [error, loadingMore, onRetry, videos.length]);
 
 	const emptyState = useMemo(() => {
@@ -983,15 +933,15 @@ const styles = StyleSheet.create({
 		flex: 1,
 	},
 	fullscreenVideo: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		backgroundColor: "#000",
 	},
 	playerTapLayer: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		zIndex: 1,
 	},
 	controlsLayer: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		backgroundColor: "rgba(0,0,0,0.14)",
 		zIndex: 10,
 		elevation: 10,
@@ -1064,7 +1014,7 @@ const styles = StyleSheet.create({
 		width: 44,
 	},
 	playerStateOverlay: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		alignItems: "center",
 		backgroundColor: "rgba(0,0,0,0.45)",
 		justifyContent: "center",
@@ -1114,7 +1064,7 @@ const styles = StyleSheet.create({
 		backgroundColor: "#fff",
 	},
 	videoTouchLayer: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		zIndex: 1,
 
 	}

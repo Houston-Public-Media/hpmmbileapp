@@ -4,7 +4,7 @@ import {useHPMAudio} from '../contexts/HPMAudioContext';
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6";
 import MaterialIcons from "@react-native-vector-icons/material-icons";
 import {color} from '../utils/colorUtils';
-import {State} from 'react-native-track-player';
+import {PlaybackState} from '@rntp/player';
 import { AudioType, AudioTrack } from "../services/HPMAudioService";
 import AudioModalControls from "./AudioModalControls";
 
@@ -13,6 +13,7 @@ const AudioFooter = () => {
 	const {
 		currentTrack,
 		state,
+		isPlaying,
 		canSeek: audioCanSeek,
 		togglePlayPause,
 		seekForward,
@@ -46,7 +47,7 @@ const AudioFooter = () => {
 			Alert.alert('Playback Error', errorMessage);
 		}
 	};
-	if ( state !== State.Playing && state !== State.Paused && state !== State.Buffering && state !== State.Loading && state !== State.Ready ) {
+	if ( !isPlaying && state !== PlaybackState.Idle && state !== PlaybackState.Buffering && state !== PlaybackState.Ready ) {
 		return;
 	}
 	if (currentTrack === null) {
@@ -65,33 +66,34 @@ const AudioFooter = () => {
 						<TouchableOpacity
 							style={[
 								styles.seekButton,
-								(state === State.Loading || state === State.Buffering) && styles.disabledButton
+								(state === PlaybackState.Buffering) && styles.disabledButton
 							]}
 							onPress={() => seekBackward(10)}
-							disabled={state === State.Loading || state === State.Buffering}
+							disabled={state === PlaybackState.Buffering}
 						>
 							<MaterialIcons
 								name="replay-10"
 								size={24}
-								color={state !== State.Loading && state !== State.Buffering ? color.primary : '#888'}
+								color={state !== PlaybackState.Buffering ? color.primary : '#888'}
 							/>
 						</TouchableOpacity>
 					): ''}
 					<TouchableOpacity
 						style={[
 							styles.mainPlayButton,
-							state === State.Playing && styles.pauseButton,
-							(state === State.Loading || state === State.Buffering) && styles.disabledButton
+							isPlaying && styles.pauseButton,
+							(state === PlaybackState.Buffering) && styles.disabledButton
 						]}
 						onPress={() => onPlayPausePress(currentTrack)}
 					>
 						<View style={styles.buttonIconContainer}>
-							{(state === State.Loading || state === State.Buffering) ? (
+							{(state === PlaybackState.Buffering) ? (
 								<Animated.View
 									style={[
 										styles.iconWrapper,
 										{
 											transform: [{
+												// eslint-disable-next-line react-hooks/refs
 												rotate: rotateAnim.interpolate({
 													inputRange: [0, 1],
 													outputRange: ['0deg', '360deg'],
@@ -105,7 +107,7 @@ const AudioFooter = () => {
 							) : (
 								<View style={styles.iconWrapper}>
 									<MaterialIcons
-										name={(state === State.Paused || state === State.Ready) ? 'play-arrow' : 'pause'}
+										name={(isPlaying) ? 'pause' : 'play-arrow'}
 										size={22}
 										color="#fff"
 									/>
@@ -117,15 +119,15 @@ const AudioFooter = () => {
 						<TouchableOpacity
 							style={[
 								styles.seekButton,
-								(state === State.Loading || state === State.Buffering) && styles.disabledButton
+								(state === PlaybackState.Buffering) && styles.disabledButton
 							]}
 							onPress={() => seekForward(10)}
-							disabled={state === State.Loading || state === State.Buffering}
+							disabled={state === PlaybackState.Buffering}
 						>
 							<MaterialIcons
 								name="forward-10"
 								size={24}
-								color={state !== State.Loading && state !== State.Buffering ? color.primary : '#888'}
+								color={state !== PlaybackState.Buffering ? color.primary : '#888'}
 							/>
 						</TouchableOpacity>
 					): ''}

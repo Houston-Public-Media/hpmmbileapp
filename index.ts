@@ -1,5 +1,5 @@
 import { registerRootComponent } from 'expo';
-import TrackPlayer from 'react-native-track-player';
+import TrackPlayer from '@rntp/player';
 import { PlaybackService } from './src/services/HPMAudioService';
 // eslint-disable-next-line import/no-named-as-default
 import PushNotificationService from "./src/services/PushNotificationService";
@@ -10,7 +10,7 @@ setBackgroundMessageHandler( PushNotificationService.getMessaging(), async (remo
 	console.log("Message handled in background", remoteMessage);
 });
 // Register the playback service for background audio and remote controls
-TrackPlayer.registerPlaybackService(() => PlaybackService);
+TrackPlayer.registerPlaybackSession(() => { PlaybackService() });
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
