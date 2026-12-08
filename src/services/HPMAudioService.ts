@@ -1,7 +1,11 @@
 // src/services/HPMAudioService.ts
 
-import TrackPlayer, {Event, PlaybackState, PlayerCommand, RepeatMode, MediaItem as TPTrack, useActiveMediaItem} from '@rntp/player';
+import TrackPlayer, {
+	Event, PlaybackState, PlayerCommand, RepeatMode, MediaItem as TPTrack, useActiveMediaItem,
+	BrowseItem
+} from '@rntp/player';
 import {AppState, Platform} from "react-native";
+import {fetchHPMPodcasts} from "./podcastApi";
 
 // Audio source types
 export enum AudioType {
@@ -11,8 +15,7 @@ export enum AudioType {
 
 export enum SleepState {
 	None = 'none',
-	Set = 'set',
-	Canceled = 'canceled'
+	Set = 'set'
 }
 
 export interface SleepTimerState {
@@ -121,7 +124,40 @@ class HPMAudioService {
 			console.log('HPM Audio Service: Setting up event listeners...');
 			this.setupEventListeners();
 			console.log('HPM Audio Service: Event listeners setup complete');
-
+			TrackPlayer.setBrowseTree([
+				{
+					mediaId: 'streams',
+					title: 'Live Streams',
+					items: [
+						{
+							mediaId: 'live_0',
+							url: 'https://stream.houstonpublicmedia.org/news-aac',
+							title: 'News 88.7',
+							artist: 'Houston Public Media',
+							artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_News.png.webp',
+						},
+						{
+							mediaId: 'live_1',
+							url: 'https://stream.houstonpublicmedia.org/classical-aac',
+							title: 'Classical',
+							artist: 'Houston Public Media',
+							artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_Classical.png.webp',
+						},
+						{
+							mediaId: 'live_2',
+							url: 'https://stream.houstonpublicmedia.org/thevibe-aac',
+							title: 'The Vibe from KTSU',
+							artist: 'Houston Public Media',
+							artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_TheVibe.jpg.webp',
+						},
+					],
+				},
+				{
+					mediaId: 'podcasts',
+					title: 'Podcasts',
+					items: [],
+				},
+			]);
 			this.isInitialized = true;
 			//console.log('HPM Audio Service initialized successfully');
 			return true;
@@ -172,32 +208,7 @@ class HPMAudioService {
 		TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, async (event) => {
 			this.state.position = event.position;
 			this.state.duration = event.duration || 0;
-
-			// Update canSeek based on duration
 			this.state.canSeek = event.duration > 0;
-			//
-			// const currentDate = new Date();
-			// const now = currentDate.getTime();
-			// if (this.state.sleepState === SleepState.Set) {
-			// 	if (this.state.sleep > 0 && this.state.sleep <= now) {
-			// 		console.log("Stopping Audio Playback: ", currentDate.toLocaleDateString('en-US', {
-			// 			month: 'long',
-			// 			day: 'numeric',
-			// 			year: 'numeric',
-			// 			hour: 'numeric',
-			// 			minute: '2-digit',
-			// 			hour12: true
-			// 		}));
-			// 		await this.stop();
-			// 		this.state.sleep = 0;
-			// 	}
-			// } else if (this.state.sleepState === SleepState.Canceled) {
-			// 	this.state.sleep = 0;
-			// 	this.state.sleepState = SleepState.None;
-			// }
-			//this.notifyStateChange();
-			// Don't notify on every progress update to avoid excessive re-renders
-			// Components can subscribe to progress updates separately if needed
 		});
 
 		TrackPlayer.addEventListener(Event.SleepTimerTriggered, ({ type }) => {
@@ -220,6 +231,50 @@ class HPMAudioService {
 					title: title
 				});
 			}
+		});
+
+		TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async (event) => {
+			const liveTracks = this.getLiveStreamTracks();
+			const podcasts = await fetchHPMPodcasts();
+			let liveStreamTracks: BrowseItem[] = [];
+			let podcastTracks: BrowseItem[] = [];
+			liveTracks.forEach((track) => {
+				const item: BrowseItem = {
+					mediaId: 'live_' + track.id,
+					title: track.title,
+					artist: track.artist,
+					artworkUrl: track.artwork,
+					url: track.url,
+					isLive: true
+				};
+				liveStreamTracks.push(item);
+			});
+
+			podcasts.forEach((pod) => {
+				const item: BrowseItem = {
+					mediaId: 'pod_' + pod.id,
+					title: pod.name,
+					artist: pod.latest_episode.title,
+					artworkUrl: pod.image.medium.url,
+					url: pod.latest_episode.audio,
+					duration: pod.latest_episode.duration,
+					isLive: false
+				};
+				podcastTracks.push(item);
+			});
+
+			TrackPlayer.setBrowseTree([
+				{
+					mediaId: 'streams',
+					title: 'Live Streams',
+					items: liveStreamTracks
+				},
+				{
+					mediaId: 'podcasts',
+					title: 'Podcasts',
+					items: podcastTracks
+				},
+			]);
 		});
 	}
 

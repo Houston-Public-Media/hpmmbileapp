@@ -23,6 +23,9 @@ export interface PodcastLatestEpisode {
 	audio: string;
 	title: string;
 	link: string;
+	duration: number;
+	date: string;
+	date_gmt: string;
 }
 
 export interface Podcast {
