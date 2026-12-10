@@ -16,7 +16,7 @@ TrackPlayer.registerPlaybackSession(() => {
 		const controller = new AbortController();
 		const timeout = setTimeout(() => controller.abort(), 30_000);
 		try {
-			console.log("CarPlay: RPS - Fetching new browse tree");
+			//console.log("CarPlay: RPS - Fetching new browse tree");
 			TrackPlayer.setBrowseTree(await hpmAudioService.fetchBrowseTree());
 		} catch {
 			// Keep the tree the car is already showing.
@@ -26,7 +26,7 @@ TrackPlayer.registerPlaybackSession(() => {
 	});
 
 	if (TrackPlayer.getBrowseTreeInfo().isEmpty) {
-		console.log("CarPlay: RPS - Inserting bundled browse tree");
+		//console.log("CarPlay: RPS - Inserting bundled browse tree");
 		TrackPlayer.setBrowseTree(hpmAudioService.getBundledBrowseTree());
 	}
 });

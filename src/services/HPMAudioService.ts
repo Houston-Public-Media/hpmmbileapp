@@ -193,7 +193,7 @@ class HPMAudioService {
 
 		});
 		TrackPlayer.addEventListener(Event.MetadataReceived, (event) => {
-			console.log("Metadata Received: ", event);
+			//console.log("Metadata Received: ", event);
 			const artist = event.artist || '';
 			const title = event.title || '';
 			if (artist !== '' && title !== '') {
@@ -210,7 +210,7 @@ class HPMAudioService {
 
 		TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async (event) => {
 			const browseTree = await this.fetchBrowseTree();
-			console.log("CarPlay: In Event Listeners: Fetching new browse tree");
+			//console.log("CarPlay: In Event Listeners: Fetching new browse tree");
 			TrackPlayer.setBrowseTree(browseTree);
 		});
 	}
