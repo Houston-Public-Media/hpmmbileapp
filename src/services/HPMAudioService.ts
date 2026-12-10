@@ -1,8 +1,13 @@
 // src/services/HPMAudioService.ts
 
 import TrackPlayer, {
-	Event, PlaybackState, PlayerCommand, RepeatMode, MediaItem as TPTrack, useActiveMediaItem,
-	BrowseItem
+	BrowseCategory,
+	BrowseItem,
+	Event,
+	MediaItem as TPTrack,
+	PlaybackState,
+	PlayerCommand,
+	RepeatMode
 } from '@rntp/player';
 import {AppState, Platform} from "react-native";
 import {fetchHPMPodcasts} from "./podcastApi";
@@ -104,7 +109,10 @@ class HPMAudioService {
 			console.log('HPM Audio Service: Setting up TrackPlayer...');
 			TrackPlayer.setupPlayer({
 				autoUpdateMetadataFromStream: false,
-				liveResumeBehavior: "live-edge"
+				liveResumeBehavior: "live-edge",
+				android: {
+					autoStartJs: true
+				}
 			});
 			//console.log('HPM Audio Service: TrackPlayer setup complete');
 
@@ -124,40 +132,7 @@ class HPMAudioService {
 			console.log('HPM Audio Service: Setting up event listeners...');
 			this.setupEventListeners();
 			console.log('HPM Audio Service: Event listeners setup complete');
-			TrackPlayer.setBrowseTree([
-				{
-					mediaId: 'streams',
-					title: 'Live Streams',
-					items: [
-						{
-							mediaId: 'live_0',
-							url: 'https://stream.houstonpublicmedia.org/news-aac',
-							title: 'News 88.7',
-							artist: 'Houston Public Media',
-							artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_News.png.webp',
-						},
-						{
-							mediaId: 'live_1',
-							url: 'https://stream.houstonpublicmedia.org/classical-aac',
-							title: 'Classical',
-							artist: 'Houston Public Media',
-							artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_Classical.png.webp',
-						},
-						{
-							mediaId: 'live_2',
-							url: 'https://stream.houstonpublicmedia.org/thevibe-aac',
-							title: 'The Vibe from KTSU',
-							artist: 'Houston Public Media',
-							artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_TheVibe.jpg.webp',
-						},
-					],
-				},
-				{
-					mediaId: 'podcasts',
-					title: 'Podcasts',
-					items: [],
-				},
-			]);
+			TrackPlayer.setBrowseTree(this.getBundledBrowseTree());
 			this.isInitialized = true;
 			//console.log('HPM Audio Service initialized successfully');
 			return true;
@@ -234,48 +209,85 @@ class HPMAudioService {
 		});
 
 		TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async (event) => {
-			const liveTracks = this.getLiveStreamTracks();
-			const podcasts = await fetchHPMPodcasts();
-			let liveStreamTracks: BrowseItem[] = [];
-			let podcastTracks: BrowseItem[] = [];
-			liveTracks.forEach((track) => {
-				const item: BrowseItem = {
-					mediaId: 'live_' + track.id,
-					title: track.title,
-					artist: track.artist,
-					artworkUrl: track.artwork,
-					url: track.url,
-					isLive: true
-				};
-				liveStreamTracks.push(item);
-			});
-
-			podcasts.forEach((pod) => {
-				const item: BrowseItem = {
-					mediaId: 'pod_' + pod.id,
-					title: pod.name,
-					artist: pod.latest_episode.title,
-					artworkUrl: pod.image.medium.url,
-					url: pod.latest_episode.audio,
-					duration: pod.latest_episode.duration,
-					isLive: false
-				};
-				podcastTracks.push(item);
-			});
-
-			TrackPlayer.setBrowseTree([
-				{
-					mediaId: 'streams',
-					title: 'Live Streams',
-					items: liveStreamTracks
-				},
-				{
-					mediaId: 'podcasts',
-					title: 'Podcasts',
-					items: podcastTracks
-				},
-			]);
+			const browseTree = await this.fetchBrowseTree();
+			console.log("CarPlay: In Event Listeners: Fetching new browse tree");
+			TrackPlayer.setBrowseTree(browseTree);
 		});
+	}
+
+	async fetchBrowseTree(): Promise<BrowseCategory[]> {
+		const liveTracks = this.getLiveStreamTracks();
+		const podcasts = await fetchHPMPodcasts();
+		let liveStreamTracks: BrowseItem[] = [];
+		let podcastTracks: BrowseItem[] = [];
+		liveTracks.forEach((track) => {
+			const item: BrowseItem = {
+				mediaId: 'live_' + track.id,
+				title: track.title,
+				artist: track.artist,
+				artworkUrl: track.artwork,
+				url: track.url,
+				isLive: true
+			};
+			liveStreamTracks.push(item);
+		});
+
+		podcasts.forEach((pod) => {
+			const item: BrowseItem = {
+				mediaId: 'pod_' + pod.id,
+				title: pod.name,
+				artist: pod.latest_episode.title,
+				artworkUrl: pod.image.medium.url,
+				url: pod.latest_episode.audio,
+				duration: pod.latest_episode.duration,
+				isLive: false
+			};
+			podcastTracks.push(item);
+		});
+		return [
+			{
+				mediaId: 'streams',
+				title: 'Live Streams',
+				items: liveStreamTracks
+			},
+			{
+				mediaId: 'podcasts',
+				title: 'Podcasts',
+				items: podcastTracks
+			},
+		];
+	}
+
+	getBundledBrowseTree(): BrowseCategory[] {
+		return [
+			{
+				mediaId: 'streams',
+				title: 'Live Streams',
+				items: [
+					{
+						mediaId: 'live_0',
+						url: 'https://stream.houstonpublicmedia.org/news-aac',
+						title: 'News 88.7',
+						artist: 'Houston Public Media',
+						artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_News.png.webp',
+					},
+					{
+						mediaId: 'live_1',
+						url: 'https://stream.houstonpublicmedia.org/classical-aac',
+						title: 'Classical',
+						artist: 'Houston Public Media',
+						artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_Classical.png.webp',
+					},
+					{
+						mediaId: 'live_2',
+						url: 'https://stream.houstonpublicmedia.org/thevibe-aac',
+						title: 'The Vibe from KTSU',
+						artist: 'Houston Public Media',
+						artworkUrl: 'https://cdn.houstonpublicmedia.org/assets/images/ListenLive_TheVibe.jpg.webp',
+					},
+				],
+			}
+		];
 	}
 
 	/**
