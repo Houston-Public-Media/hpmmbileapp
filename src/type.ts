@@ -130,3 +130,30 @@ export interface Coauthor {
     twitter?: string;
   };
 }
+
+export interface PBSViewer {
+  id: string;
+
+  pbsAccount?: {
+    accountId?: string;
+    emailAddress?: string;
+    hasPassport?: boolean;
+  };
+}
+
+export interface DeviceInitResponse {
+  device?: {
+    deviceId?: string;
+  };
+
+  deviceId?: string;
+  viewer?: PBSViewer;
+
+  [key: string]: any;
+}
+
+export interface SSOInitResponse {
+  authorizationUrl: string;
+  redirectUri?: string;
+  state: string;
+}
