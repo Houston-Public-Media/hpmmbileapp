@@ -190,10 +190,10 @@ function App() {
 	const routeNameRef = useRef<string | undefined>(undefined);
 	const navigationRef = useRef<any>(null);
 	const appStateRef = useRef(AppState.currentState);
-	const [sessionStartTime, setSessionStartTime] = useState(() => Date.now());
+	const sessionStartTime = useRef(Date.now());
 	const [toastType, setToastType] = useState<RemoteMessage>();
-
 	const toastRef = useRef<ToastMessageRef>(null);
+	const [currentScreen, setCurrentScreen] = useState('');
 
 	const handleNotificationNavigation = useCallback(
 	async (remoteMessage?: RemoteMessage) => {
@@ -302,16 +302,13 @@ function App() {
 		const subscription = AppState.addEventListener(
 			'change',
 			async (nextAppState) => {
-				// @ts-ignore
 				if (appStateRef.current.match(/active/) && nextAppState === 'background') {
-					const sessionDuration = Math.floor((Date.now() - sessionStartTime) / 1000);
+					const sessionDuration = Math.floor((Date.now() - sessionStartTime.current) / 1000);
 					await analyticsService.trackAppBackground(sessionDuration);
-				} else { // @ts-ignore
-					if (appStateRef.current.match(/inactive|background/) && nextAppState === 'active') {
-						await analyticsService.trackAppOpen();
-						setSessionStartTime(Date.now());
-						await PushNotificationService.syncPushTokenWithServer();
-					}
+				} else if (appStateRef.current.match(/inactive|background/) && nextAppState === 'active') {
+					await analyticsService.trackAppOpen();
+					sessionStartTime.current = Date.now();
+					await PushNotificationService.syncPushTokenWithServer();
 				}
 
 				appStateRef.current = nextAppState;
@@ -328,23 +325,35 @@ function App() {
 			<HPMAudioProvider>
 				<AdManager>
 					<SafeAreaView
-						style={styles.container}
-						edges={['top', 'left', 'right']}
-					>
+  style={[
+    styles.container,
+    {
+      backgroundColor:
+        currentScreen === 'HPM+'
+          ? '#000000'
+          : color.dark,
+    },
+  ]}
+  edges={['top', 'left', 'right']}
+>
 						<StatusBar barStyle={'light-content'} />
 						<NavigationContainer
 							ref={navigationRef}
 							linking={notificationLinking}
 							onReady={() => {
-								routeNameRef.current =
-									navigationRef.current?.getCurrentRoute()
-										?.name;
+								routeNameRef.current = navigationRef.current?.getCurrentRoute() ?.name;
+								const routeName = navigationRef.current?.getCurrentRoute()?.name;
+								routeNameRef.current = routeName;
+  								setCurrentScreen(routeName ?? '');
 								void handleInitialNotificationAfterReady();
 							}}
 							onStateChange={async () => {
 								const previousRouteName = routeNameRef.current;
+
 								const currentRouteName =
 									navigationRef.current?.getCurrentRoute()?.name;
+
+								setCurrentScreen(currentRouteName ?? '');
 
 								if (
 									currentRouteName &&
@@ -353,18 +362,16 @@ function App() {
 									routeNameRef.current = currentRouteName;
 
 									try {
-										await analyticsService.logScreenView(
-											currentRouteName,
-											currentRouteName
-										);
-
-										//console.log('Screen tracked:', currentRouteName);
+									await analyticsService.logScreenView(
+										currentRouteName,
+										currentRouteName
+									);
 									} catch (e) {
-										console.log('Screen tracking failed:', e);
+									console.log('Screen tracking failed:', e);
 									}
 								}
-							}}
-						>
+								}}
+							>
 							<DrawerNavigator />
 						</NavigationContainer>
 					</SafeAreaView>
