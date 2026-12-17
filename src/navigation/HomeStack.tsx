@@ -9,7 +9,7 @@ import { color } from '../utils/colorUtils';
 import { Podcast } from '../services/podcastApi';
 import PodcastDetailsScreen from '../screens/PodcastDetailsScreen';
 import VerticalVideosScreen from '../screens/VerticalVideosScreen';
-
+import HpmplusScreen from '../screens/HpmplusScreen';
 const Stack = createStackNavigator();
 
 export type RootStackParamList = {
@@ -18,6 +18,7 @@ export type RootStackParamList = {
 	CategoryList: { categoryId: number; categorySlug?:string, title?: string };
 	PodcastDetails: { podcast: Podcast };
 	VerticalVideosScreen:{};
+	HpmplusScreen:{};
 };
 
 function HomeStack(): JSX.Element {
@@ -38,7 +39,7 @@ function HomeStack(): JSX.Element {
 					headerBackTitle: ''
 				})}
 			/>
-			<Stack.Screen name="VerticalVideosScreen" component={VerticalVideosScreen} options={{ headerShown: false }} />
+			<Stack.Screen name="HPM+" component={HpmplusScreen} options={{ headerShown: false }} />
 		</Stack.Navigator>
 	);
 }
